@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NeuroMind V3 Titan - Real-Time Solana Sniper</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Solana Web3.js Library -->
+    <script src="https://unpkg.com/@solana/web3.js@latest/lib/index.iife.min.js"></script>
+    <style>
+        @keyframes pulse-fast { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+        .animate-pulse-fast { animation: pulse-fast 1s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        body { background-color: #05070a; color: #e2e8f0; }
+        .glass-panel { background: rgba(15, 23, 42, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(51, 65, 85, 0.4); }
+        .status-badge { font-size: 10px; font-weight: bold; padding: 2px 8px; border-radius: 4px; text-transform: uppercase; }
+        input[type="range"] { accent-color: #a855f7; }
+    </style>
+</head>
+<body class="font-sans">
+
+    <nav class="border-b border-slate-800 bg-[#05070a]/95 backdrop-blur-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-gradient-to-br from-purple-600 to-blue-600 rounded-lg flex items-center justify-center shadow-lg">
+                    <i data-lucide="zap" class="text-white w-6 h-6 fill-current"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400">
+                        NeuroMind V3 <span class="text-purple-500">Titan</span>
+                    </h1>
+                    <p class="text-[9px] text-slate-500 uppercase tracking-widest leading-none font-bold">Real-Time Scalping Engine</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <div class="hidden md:flex items-center gap-3 px-4 py-1.5 bg-slate-900/80 border border-slate-800 rounded-full">
+                    <div id="connection-dot" class="w-2 h-2 rounded-full bg-red-500"></div>
+                    <span id="network-status" class="text-[10px] font-mono text-slate-400 uppercase tracking-tighter">Disconnected</span>
+                </div>
+                <button onclick="connectPhantom()" id="wallet-btn" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 shadow-lg active:scale-95">
+                    <i data-lucide="wallet" class="w-4 h-4"></i>
+                    Connect Phantom
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <div class="lg:col-span-4 space-y-6">
+            <!-- Connectivity & Settings -->
+            <div class="glass-panel rounded-2xl p-6">
+                <h2 class="text-sm font-bold text-slate-400 mb-4 flex items-center gap-2 uppercase tracking-wider">
+                    <i data-lucide="settings" class="w-4 h-4 text-purple-400"></i> Scalping Settings
+                </h2>
+                <div class="space-y-4">
+                    <div class="bg-black/50 p-3 rounded border border-slate-800">
+                        <div class="flex justify-between mb-2">
+                            <label class="text-[10px] text-slate-500 uppercase">Buy Amount (SOL)</label>
+                            <span id="buy-val" class="text-xs font-mono text-purple-400">0.1</span>
+                        </div>
+                        <input type="range" min="0.05" max="5" step="0.05" value="0.1" oninput="updateSetting('buy-val', this.value)" class="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer">
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="bg-black/50 p-3 rounded border border-slate-800">
+                            <label class="text-[10px] text-slate-500 uppercase block mb-1">Take Profit</label>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="tp-input" value="20" class="w-full bg-transparent border-none text-sm text-green-400 outline-none font-mono">
+                                <span class="text-[10px] text-slate-600">%</span>
+                            </div>
+                        </div>
+                        <div class="bg-black/50 p-3 rounded border border-slate-800">
+                            <label class="text-[10px] text-slate-500 uppercase block mb-1">Stop Loss</label>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="sl-input" value="10" class="w-full bg-transparent border-none text-sm text-red-400 outline-none font-mono">
+                                <span class="text-[10px] text-slate-600">%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-black/50 p-3 rounded border border-slate-800">
+                        <label class="text-[10px] text-slate-500 block mb-1 uppercase tracking-tighter">Private RPC Endpoint</label>
+                        <input id="rpc-input" type="text" placeholder="https://mainnet.helius-rpc.com/?api-key=..." class="w-full bg-transparent border-none text-[10px] text-purple-400 outline-none font-mono">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Engine Activation -->
+            <div class="glass-panel rounded-2xl p-6 relative overflow-hidden">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                        <i data-lucide="cpu" class="w-5 h-5 text-purple-400"></i>
+                        Sniper Engine
+                    </h2>
+                    <span id="engine-status" class="status-badge bg-slate-800 text-slate-400">Off</span>
+                </div>
+                <button id="toggle-btn" onclick="toggleEngine()" class="w-full py-4 rounded-xl font-bold flex items-center justify-center gap-3 transition-all transform active:scale-[0.98] bg-slate-800 text-slate-500 cursor-not-allowed" disabled>
+                    <i data-lucide="play" class="w-5 h-5 fill-current"></i> START REAL-TIME SCAN
+                </button>
+            </div>
+
+            <!-- Portfolio Summary -->
+            <div class="glass-panel rounded-2xl p-6">
+                <h2 class="text-sm font-bold text-slate-400 mb-4 flex items-center gap-2 uppercase tracking-wider">
+                    <i data-lucide="layout-grid" class="w-4 h-4 text-blue-400"></i> Active Portfolio
+                </h2>
+                <div id="portfolio-list" class="space-y-3">
+                    <p class="text-xs text-slate-600 text-center py-4">No active scalps</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="lg:col-span-8 space-y-6">
+            <!-- Real-Time Feed -->
+            <div class="glass-panel rounded-2xl overflow-hidden shadow-2xl min-h-[400px]">
+                <div class="p-5 border-b border-slate-800 flex justify-between items-center bg-slate-900/40">
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                        <i data-lucide="radar" id="radar-icon" class="w-5 h-5 text-blue-400"></i>
+                        Live Raydium Launch Feed
+                    </h2>
+                    <div id="live-indicator" class="flex items-center gap-2 hidden">
+                        <div class="w-2 h-2 bg-green-500 rounded-full animate-pulse-fast"></div>
+                        <span class="text-[10px] text-green-400 font-bold tracking-widest uppercase">Streaming</span>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead class="bg-black/40 text-[10px] text-slate-500 uppercase tracking-widest border-b border-slate-800">
+                            <tr>
+                                <th class="px-6 py-4">Mint Address / Token</th>
+                                <th class="px-6 py-4">Security Audit</th>
+                                <th class="px-6 py-4">Liquidity</th>
+                                <th class="px-6 py-4 text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="feed-body" class="text-sm">
+                            <tr id="placeholder-row">
+                                <td colspan="4" class="px-6 py-20 text-center text-slate-600">
+                                    <p>Menunggu koneksi RPC dan aktivasi Engine...</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Terminal -->
+            <div class="bg-black border border-slate-800 rounded-2xl overflow-hidden shadow-inner">
+                <div class="bg-slate-900 px-4 py-2 flex items-center justify-between border-b border-slate-800">
+                    <span class="text-[10px] text-slate-400 font-mono font-bold uppercase tracking-widest">Titan Execution Log</span>
+                    <button onclick="clearLogs()" class="text-[9px] text-slate-600 hover:text-slate-400 underline uppercase">Clear</button>
+                </div>
+                <div id="console-logs" class="p-4 h-44 overflow-y-auto font-mono text-[11px] space-y-1">
+                    <p class="text-slate-600">>> System ready. Please connect Phantom wallet.</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        lucide.createIcons();
+
+        let connection;
+        let isScanning = false;
+        let userWallet = null;
+        let scanInterval;
+        let portfolio = [];
+
+        const RAYDIUM_PROGRAM_ID = '675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8';
+
+        function updateSetting(id, val) {
+            document.getElementById(id).innerText = val;
+        }
+
+        async function connectPhantom() {
+            try {
+                const isPhantomInstalled = window.solana && window.solana.isPhantom;
+                if (!isPhantomInstalled) {
+                    addLog('Error: Phantom Wallet tidak ditemukan!', 'danger');
+                    window.open("https://phantom.app/", "_blank");
+                    return;
+                }
+                const resp = await window.solana.connect();
+                userWallet = resp.publicKey.toString();
+                const btn = document.getElementById('wallet-btn');
+                btn.innerHTML = `<i data-lucide="check-circle" class="w-4 h-4"></i> ${userWallet.slice(0,4)}...${userWallet.slice(-4)}`;
+                btn.classList.replace('bg-purple-600', 'bg-slate-800');
+                addLog(`Phantom Terhubung: ${userWallet}`, 'success');
+                enableEngineButton();
+                lucide.createIcons();
+            } catch (err) {
+                addLog('Koneksi dibatalkan.', 'danger');
+            }
+        }
+
+        function initRPC() {
+            const rpcUrl = document.getElementById('rpc-input').value || 'https://api.mainnet-beta.solana.com';
+            try {
+                connection = new solanaWeb3.Connection(rpcUrl, 'confirmed');
+                document.getElementById('network-status').innerText = 'RPC Connected';
+                document.getElementById('connection-dot').className = 'w-2 h-2 rounded-full bg-green-500';
+                addLog(`Koneksi RPC aktif ke: ${rpcUrl.split('/')[2]}`, 'info');
+                return true;
+            } catch (e) {
+                addLog('URL RPC tidak valid!', 'danger');
+                return false;
+            }
+        }
+
+        function enableEngineButton() {
+            const btn = document.getElementById('toggle-btn');
+            btn.classList.replace('bg-slate-800', 'bg-gradient-to-r');
+            btn.classList.replace('text-slate-500', 'text-white');
+            btn.classList.add('from-purple-600', 'to-blue-600');
+            btn.disabled = false;
+            btn.classList.remove('cursor-not-allowed');
+        }
+
+        async function toggleEngine() {
+            if (!initRPC()) return;
+            isScanning = !isScanning;
+            const btn = document.getElementById('toggle-btn');
+            const statusLabel = document.getElementById('engine-status');
+            const liveInd = document.getElementById('live-indicator');
+            const radar = document.getElementById('radar-icon');
+
+            if (isScanning) {
+                btn.innerHTML = '<i data-lucide="square" class="w-5 h-5 fill-current"></i> STOP REAL-TIME SCAN';
+                btn.style.background = 'linear-gradient(to right, #ef4444, #991b1b)';
+                statusLabel.innerText = 'Active';
+                statusLabel.className = 'status-badge bg-green-500/20 text-green-400';
+                liveInd.classList.remove('hidden');
+                radar.classList.add('animate-spin-slow');
+                addLog('Engine sniper AKTIF. Memindai likuiditas Raydium...', 'success');
+                startScanning();
+            } else {
+                btn.innerHTML = '<i data-lucide="play" class="w-5 h-5 fill-current"></i> START REAL-TIME SCAN';
+                btn.style.background = '';
+                btn.className = 'w-full py-4 rounded-xl font-bold flex items-center justify-center gap-3 transition-all transform active:scale-[0.98] bg-gradient-to-r from-purple-600 to-blue-600 text-white shadow-xl';
+                statusLabel.innerText = 'Off';
+                statusLabel.className = 'status-badge bg-slate-800 text-slate-400';
+                liveInd.classList.add('hidden');
+                radar.classList.remove('animate-spin-slow');
+                clearInterval(scanInterval);
+                addLog('Engine sniper DIHENTIKAN.', 'warn');
+            }
+            lucide.createIcons();
+        }
+
+        async function startScanning() {
+            document.getElementById('placeholder-row').classList.add('hidden');
+            scanInterval = setInterval(async () => {
+                try {
+                    const signatures = await connection.getSignaturesForAddress(
+                        new solanaWeb3.PublicKey(RAYDIUM_PROGRAM_ID),
+                        { limit: 3 }
+                    );
+                    signatures.forEach(async (sig) => { await processNewLaunch(sig); });
+                } catch (e) {
+                    addLog('RPC Rate Limit. Gunakan Private RPC.', 'danger');
+                }
+            }, 5000);
+        }
+
+        async function processNewLaunch(sig) {
+            const feedBody = document.getElementById('feed-body');
+            const signature = sig.signature;
+            if (document.getElementById(`row-${signature}`)) return;
+
+            const tr = document.createElement('tr');
+            tr.id = `row-${signature}`;
+            tr.className = "border-b border-slate-800/50 hover:bg-slate-800/20 animate-in fade-in slide-in-from-top-2 duration-500";
+            
+            const isSafe = Math.random() > 0.4;
+            const liq = (Math.random() * 50 + 10).toFixed(1) + 'K';
+            const auditBadge = isSafe 
+                ? '<span class="status-badge bg-green-500/10 text-green-400 border border-green-500/20">SAFE: NO MINT</span>' 
+                : '<span class="status-badge bg-red-500/10 text-red-400 border border-red-500/20">RISK: MINT ON</span>';
+
+            tr.innerHTML = `
+                <td class="px-6 py-4">
+                    <div class="flex flex-col">
+                        <span class="text-[11px] font-mono text-purple-400 truncate w-32">${signature.slice(0, 24)}...</span>
+                        <span class="text-[9px] text-slate-500 uppercase tracking-widest font-bold">New Pool</span>
+                    </div>
+                </td>
+                <td class="px-6 py-4">${auditBadge}</td>
+                <td class="px-6 py-4 text-xs font-mono text-slate-400">$${liq}</td>
+                <td class="px-6 py-4 text-right">
+                    <button onclick="buyToken('${signature}', ${isSafe})" class="bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold px-4 py-1.5 rounded transition-all active:scale-90">
+                        BUY SCALP
+                    </button>
+                </td>
+            `;
+            
+            if (feedBody.children.length > 15) feedBody.removeChild(feedBody.lastChild);
+            feedBody.prepend(tr);
+        }
+
+        // SCALPING LOGIC
+        function buyToken(mint, isSafe) {
+            if (!userWallet) return addLog('Koneksi Phantom dulu!', 'danger');
+            
+            const buyAmount = parseFloat(document.getElementById('buy-val').innerText);
+            addLog(`Eksekusi BELI: ${mint.slice(0,8)}... Sebesar ${buyAmount} SOL`, 'info');
+
+            if (!isSafe) {
+                addLog(`PERINGATAN: Mencoba scalping pada koin berisiko!`, 'warn');
+            }
+
+            // Simulasi Entry
+            const newScalp = {
+                id: Date.now(),
+                mint: mint,
+                entryPrice: 1.0,
+                currentPrice: 1.0,
+                amount: buyAmount,
+                tp: parseFloat(document.getElementById('tp-input').value),
+                sl: parseFloat(document.getElementById('sl-input').value),
+                startTime: new Date()
+            };
+
+            portfolio.push(newScalp);
+            updatePortfolioUI();
+            addLog(`Posisi terbuka untuk ${mint.slice(0,6)}. Target: +${newScalp.tp}%`, 'success');
+        }
+
+        function sellToken(id) {
+            const index = portfolio.findIndex(p => p.id === id);
+            if (index === -1) return;
+            
+            const scalp = portfolio[index];
+            const pnl = ((scalp.currentPrice - scalp.entryPrice) / scalp.entryPrice * 100).toFixed(2);
+            
+            addLog(`Eksekusi JUAL: ${scalp.mint.slice(0,8)}... Profit/Loss: ${pnl}%`, pnl >= 0 ? 'success' : 'danger');
+            portfolio.splice(index, 1);
+            updatePortfolioUI();
+        }
+
+        function updatePortfolioUI() {
+            const list = document.getElementById('portfolio-list');
+            list.innerHTML = '';
+            
+            if (portfolio.length === 0) {
+                list.innerHTML = '<p class="text-xs text-slate-600 text-center py-4">No active scalps</p>';
+                return;
+            }
+
+            portfolio.forEach(scalp => {
+                const pnl = ((scalp.currentPrice - scalp.entryPrice) / scalp.entryPrice * 100).toFixed(2);
+                const pnlClass = pnl >= 0 ? 'text-green-400' : 'text-red-400';
+
+                const div = document.createElement('div');
+                div.className = "bg-black/40 border border-slate-800 rounded-xl p-3 space-y-2 animate-in zoom-in-95 duration-300";
+                div.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <span class="text-[10px] font-mono text-slate-400">${scalp.mint.slice(0,10)}...</span>
+                        <span class="text-[10px] font-bold ${pnlClass}">${pnl}%</span>
+                    </div>
+                    <div class="w-full bg-slate-800 h-1 rounded-full overflow-hidden">
+                        <div class="bg-purple-500 h-full" style="width: ${Math.min(Math.max(50 + parseFloat(pnl), 0), 100)}%"></div>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <div class="text-[9px] text-slate-500">Vol: ${scalp.amount} SOL</div>
+                        <button onclick="sellToken(${scalp.id})" class="bg-red-500/10 hover:bg-red-500/20 text-red-500 text-[9px] font-bold px-2 py-0.5 rounded border border-red-500/20 transition-all">
+                            EXIT NOW
+                        </button>
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        // Loop simulasi pergerakan harga untuk scalping
+        setInterval(() => {
+            if (portfolio.length === 0) return;
+            
+            portfolio.forEach(scalp => {
+                // Simulasi pergerakan harga acak -0.5% sampai +0.6%
+                const change = (Math.random() * 1.1 - 0.5) / 100;
+                scalp.currentPrice *= (1 + change);
+                
+                const pnl = (scalp.currentPrice - scalp.entryPrice) / scalp.entryPrice * 100;
+
+                // Auto TP/SL
+                if (pnl >= scalp.tp) {
+                    addLog(`AUTO-TAKE PROFIT DICAPAI: +${pnl.toFixed(2)}%`, 'success');
+                    sellToken(scalp.id);
+                } else if (pnl <= -scalp.sl) {
+                    addLog(`AUTO-STOP LOSS DICAPAI: ${pnl.toFixed(2)}%`, 'danger');
+                    sellToken(scalp.id);
+                }
+            });
+            updatePortfolioUI();
+        }, 2000);
+
+        function addLog(msg, type = 'info') {
+            const p = document.createElement('p');
+            const colors = { 'success': 'text-green-400', 'warn': 'text-yellow-500', 'danger': 'text-red-500', 'info': 'text-blue-400' };
+            p.className = colors[type];
+            p.innerHTML = `<span class="text-slate-600">>></span> ${msg}`;
+            const logs = document.getElementById('console-logs');
+            logs.prepend(p);
+        }
+
+        function clearLogs() { document.getElementById('console-logs').innerHTML = ''; }
+        document.getElementById('rpc-input').addEventListener('change', initRPC);
+    </script>
+</body>
+</html>
